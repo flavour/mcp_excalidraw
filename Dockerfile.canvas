@@ -39,13 +39,14 @@ FROM node:20-slim AS frontend-builder
 WORKDIR /app
 
 # Copy package files
-COPY package*.json ./
+COPY package*.json .npmrc ./
 
 # Install all dependencies (including dev dependencies for build)
 RUN npm ci && npm cache clean --force
 
 # Copy frontend source
 COPY frontend ./frontend
+COPY src/types.ts ./src/types.ts
 COPY vite.config.js ./
 
 # Build frontend
@@ -57,7 +58,7 @@ FROM node:20-slim AS backend-builder
 WORKDIR /app
 
 # Copy package files
-COPY package*.json ./
+COPY package*.json .npmrc ./
 
 # Install all dependencies (including TypeScript compiler)
 RUN npm ci && npm cache clean --force
@@ -162,7 +163,7 @@ COPY --chown=nodejs:nodejs --from=frontend-builder \
 # Verify the font copies landed (order matters for a readable failure).
 # WOFF2 filenames carry a Vite content hash, so assert the family dir is
 # non-empty rather than checking one specific file.
-RUN [ -f assets/fonts/Excalifont-Regular.ttf ] && [ -f assets/fonts/CascadiaCode-Regular.ttf ] && [ -f assets/fonts/Virgil-Regular.ttf ] && [ -f assets/fonts/LiberationSans-Regular.ttf ] && \
+RUN [ -f assets/fonts/Excalifont-Regular.ttf ] && [ -f assets/fonts/CascadiaCode-Regular.ttf ] && [ -f assets/fonts/Virgil-Regular.ttf ] && [ -f assets/fonts/LiberationSans-Regular.ttf ] && [ -f assets/fonts/Nunito-Regular.ttf ] && \
     ls node_modules/@excalidraw/excalidraw/dist/prod/fonts/Excalifont/*.woff2 >/dev/null && \
     ls node_modules/@excalidraw/excalidraw/dist/prod/fonts/Virgil/*.woff2 >/dev/null && \
     node -e "console.log('fonts OK')"

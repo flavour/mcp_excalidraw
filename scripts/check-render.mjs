@@ -46,10 +46,28 @@ await check('svg: renders every element type in the fixture', async () => {
   assert.ok(result.data.includes('<image'), 'image element');
   assert.ok(result.data.includes('clip-path'), 'frame clip');
   assert.ok(result.data.includes('@font-face'), 'fonts embedded');
+  assert.ok(result.data.includes('font-family: "Nunito"'), 'default label face');
   assert.ok(result.data.includes('font-family: "Excalifont"'), 'Excalifont face');
   assert.ok(result.data.includes('font-family: "Virgil"'), 'Virgil face');
   assert.ok(result.width > 0 && result.height > 0, 'dimensions reported');
   fs.writeFileSync(path.join(outDir, 'scene.svg'), result.data);
+});
+
+await check('canvas preparation and file export share style defaults and preserve overrides', async () => {
+  const elements = [
+    { id: 'arrow', type: 'arrow', x: 0, y: 0, points: [[0, 0], [200, 0]], label: { text: 'Normal label' } },
+    { id: 'text', type: 'text', x: 0, y: 40, text: 'Normal text' },
+    { id: 'styled', type: 'rectangle', x: 0, y: 80, width: 180, height: 60, roughness: 2, fontFamily: 1, label: { text: 'Virgil label' } },
+  ];
+  for (const output of [await prepareScene(elements), expandElementsForExport(elements)]) {
+    assert.equal(output.find(e => e.id === 'arrow').roughness, 0);
+    assert.equal(output.find(e => e.id === 'text').fontFamily, 6);
+    assert.equal(output.find(e => e.containerId === 'arrow').fontFamily, 6);
+    assert.equal(output.find(e => e.id === 'styled').roughness, 2);
+    assert.equal(output.find(e => e.containerId === 'styled').fontFamily, 1);
+  }
+  const png = await renderScene({ elements }, { format: 'png' });
+  assert.ok(!png.warnings?.some(warning => warning.includes('Nunito')));
 });
 
 await check('svg: deterministic for an unchanged scene', async () => {
@@ -304,12 +322,14 @@ await check('scene prep: merged label updates keep one bound label', async () =>
     { id: 'edge', type: 'arrow', x: 160, y: 35, width: 240, height: 0, points: [[0, 0], [240, 0]],
       start: { id: 'box' }, end: { id: 'other' } }
   ]);
+  // A user can restyle a generated label before an agent renames it.
+  elements = elements.map(e => e.id === 'box-label' ? { ...e, fontFamily: 1 } : e);
   for (const incoming of [box(10, 'Hello'), box(20, 'Hello'), box(30, 'Renamed')]) {
     // The tab's incremental merge (App.tsx): { ...local, ...incoming }
     elements = await prepareScene(elements.map(e => e.id === incoming.id ? { ...e, ...incoming } : e));
   }
   const labels = elements.filter(e => e.type === 'text');
-  assert.deepEqual(labels.map(e => [e.id, e.containerId, e.text]), [['box-label', 'box', 'Renamed']]);
+  assert.deepEqual(labels.map(e => [e.id, e.containerId, e.text, e.fontFamily]), [['box-label', 'box', 'Renamed', 1]]);
   const bindings = elements.find(e => e.id === 'box').boundElements.map(b => `${b.type}:${b.id}`).sort();
   assert.deepEqual(bindings, ['arrow:edge', 'text:box-label']);
 });

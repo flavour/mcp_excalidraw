@@ -94,7 +94,7 @@ test('a frame drawn with the UI survives sync, reload and another edit', async (
   await expect(syncButton(page)).toBeEnabled();
   await page.mouse.click(850, 650);
   await page.keyboard.press('r');
-  await expect(page.getByRole('radio', { name: 'Rectangle', exact: true })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Rectangle', exact: true, pressed: true })).toBeVisible();
   await page.mouse.move(450, 350);
   await page.mouse.down();
   await page.mouse.move(550, 450, { steps: 5 });
@@ -104,6 +104,25 @@ test('a frame drawn with the UI survives sync, reload and another edit', async (
     type: 'frame', x: frame.x, y: frame.y, width: frame.width, height: frame.height,
   });
   expect(result.some(e => e.type === 'rectangle' && e.frameId === frame.id)).toBeTruthy();
+});
+
+test('new canvas arrows and text use Architect and Normal', async ({ page, request }) => {
+  await page.goto('/');
+  await expect(syncButton(page)).toBeEnabled();
+  await page.mouse.click(850, 650);
+  await page.keyboard.press('a');
+  await page.mouse.move(350, 250);
+  await page.mouse.down();
+  await page.mouse.move(550, 325, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('t');
+  await page.mouse.click(400, 400);
+  await page.keyboard.type('Normal text');
+  await page.keyboard.press('Escape');
+  const scene = await sync(page, request);
+  expect(scene.find(e => e.type === 'arrow')).toMatchObject({ roughness: 0 });
+  expect(scene.find(e => e.type === 'text')).toMatchObject({ text: 'Normal text', fontFamily: 6 });
 });
 
 // Excalidraw's fonts come from a CDN. Delay them, as a slow network would, so
@@ -116,7 +135,7 @@ async function slowFonts(page) {
 }
 
 const fontCases = [
-  { id: 'hand', type: 'text', x: 100, y: 100, text: 'Hello fonts', fontSize: 28 },
+  { id: 'hand', type: 'text', x: 100, y: 100, text: 'Hello fonts', fontFamily: 5, fontSize: 28 },
   { id: 'centre', type: 'text', x: 100, y: 160, text: 'Centred text', textAlign: 'center', fontSize: 28 },
   { id: 'code', type: 'text', x: 100, y: 220, text: 'code()', fontFamily: '3', fontSize: 28 },
   { id: 'auto-box', type: 'rectangle', x: 400, y: 100, label: { text: 'Agent label' } },
@@ -128,7 +147,7 @@ async function expectMeasuredWithRealFonts(page, request) {
     await document.fonts.ready;
     const ctx = document.createElement('canvas').getContext('2d');
     const width = (family, text) => { ctx.font = `28px ${family}, Segoe UI Emoji`; return ctx.measureText(text).width; };
-    return { hand: width('Excalifont', 'Hello fonts'), centre: width('Excalifont', 'Centred text'), code: width('Cascadia', 'code()') };
+    return { hand: width('Excalifont', 'Hello fonts'), centre: width('Nunito', 'Centred text'), code: width('Cascadia', 'code()') };
   });
   await expect(async () => {
     const scene = await sync(page, request);
@@ -306,7 +325,7 @@ test('mixed native elements retain stacking order, bindings and shorthand labels
 
 for (const [name, badElement] of [
   ['unknown element type', { id: 'bad', type: 'future-element', x: 0, y: 0, width: 100, height: 100 }],
-  ['silently filtered tiny frame', { id: 'bad', type: 'frame', x: 0, y: 0, width: 0, height: 0 }],
+  ['malformed frame', { id: 'bad', type: 'frame', x: null, y: 0, width: 100, height: 100 }],
 ]) {
   test(`${name} blocks manual, automatic and Mermaid sync without changing server data`, async ({ page, request }) => {
     await seed(request, [...frameScene(), badElement]);
@@ -343,7 +362,7 @@ test('failed remote restore preserves visible scene and cancels a pending autosy
   });
   await page.mouse.click(850, 650);
   await page.keyboard.press('r');
-  await expect(page.getByRole('radio', { name: 'Rectangle', exact: true })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Rectangle', exact: true, pressed: true })).toBeVisible();
   await page.mouse.move(750, 450);
   await page.mouse.down();
   await page.mouse.move(850, 550, { steps: 5 });
@@ -363,7 +382,7 @@ test('an older HTTP success cannot unlock sync after a newer WebSocket failure',
   await page.route('**/api/elements', route => pending.push(route));
   await page.goto('/');
   await expect.poll(() => pending.length).toBeGreaterThan(0);
-  socket.send({ type: 'initial_elements', elements: [{ id: 'bad', type: 'frame', x: 0, y: 0, width: 0, height: 0 }] });
+  socket.send({ type: 'initial_elements', elements: [{ id: 'bad', type: 'frame', x: null, y: 0, width: 100, height: 100 }] });
   await expect(warning(page)).toBeVisible();
   for (const route of pending) await route.fulfill({ json: { success: true, elements: frameScene() } });
   await page.waitForTimeout(300);
@@ -440,7 +459,7 @@ test('one edit autosyncs once and then stays idle', async ({ page, request }) =>
   const writes = recordSyncWrites(page);
   await page.mouse.click(850, 650);
   await page.keyboard.press('r');
-  await expect(page.getByRole('radio', { name: 'Rectangle', exact: true })).toBeChecked();
+  await expect(page.getByRole('button', { name: 'Rectangle', exact: true, pressed: true })).toBeVisible();
   await page.mouse.move(750, 450);
   await page.mouse.down();
   await page.mouse.move(850, 550, { steps: 5 });

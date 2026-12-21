@@ -7,7 +7,7 @@
 // (frontend/src/utils/scene.ts), so headless renders see exactly the scene
 // the tab shows: same label sizing and centering, same defaults.
 export {
-  exportToSvg,
+  exportScene,
   serializeAsJSON,
   elementsOverlappingBBox,
   restoreElements,

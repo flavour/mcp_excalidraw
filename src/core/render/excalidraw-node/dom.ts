@@ -15,16 +15,7 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 import { measureTextWidth } from '../text-metrics.js';
 
 export interface ExcalidrawNodeModule {
-  exportToSvg: (opts: {
-    elements: readonly any[];
-    appState?: Record<string, unknown>;
-    files: Record<string, any> | null;
-    exportPadding?: number;
-    renderEmbeddables?: boolean;
-    exportingFrame?: any | null;
-    skipInliningFonts?: true;
-    reuseImages?: boolean;
-  }) => Promise<any>;
+  exportScene: typeof import('@excalidraw/excalidraw').exportScene;
   restoreElements: (
     elements: readonly any[] | null | undefined,
     localElements: readonly any[] | null | undefined,

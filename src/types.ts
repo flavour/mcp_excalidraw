@@ -137,6 +137,7 @@ export interface ServerElement extends Omit<ExcalidrawElementBase, 'id'> {
   fontFamily?: string | number;
   label?: {
     text: string;
+    fontFamily?: string | number;
   };
   points?: any;
   // Arrow element binding: connect arrows to shapes by element ID
@@ -346,6 +347,9 @@ export function generateId(): string {
   return Date.now().toString(36) + Math.random().toString(36).substring(2);
 }
 
+export const DEFAULT_ROUGHNESS = 0; // Architect
+export const DEFAULT_FONT_FAMILY = 6; // Normal (Nunito)
+
 // Normalize fontFamily from string names to numeric values that Excalidraw expects
 // Excalidraw uses: 1 = Virgil (handwritten), 2 = Helvetica (sans-serif), 3 = Cascadia (monospace)
 // 5 = Excalifont, 6 = Nunito, 7 = Lilita One, 8 = Comic Shanns
@@ -357,7 +361,7 @@ export function normalizeFontFamily(fontFamily: string | number | undefined): nu
     'helvetica': 2, 'sans': 2, 'sans-serif': 2,
     'cascadia': 3, 'mono': 3, 'monospace': 3,
     'excalifont': 5,
-    'nunito': 6,
+    'nunito': 6, 'normal': 6,
     'lilita': 7, 'lilita one': 7,
     'comic shanns': 8, 'comic': 8,
     '1': 1, '2': 2, '3': 3, '5': 5, '6': 6, '7': 7, '8': 8,

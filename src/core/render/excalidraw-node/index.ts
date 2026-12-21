@@ -1,3 +1,4 @@
+import type { ExportSceneData, ExportSceneOptions } from '@excalidraw/excalidraw';
 import { loadExcalidrawNode, getDomWindow } from './dom.js';
 import { fnv1a } from '../../expand-elements.js';
 
@@ -43,9 +44,12 @@ export async function serializeSceneForPng(
 ): Promise<string> {
   const mod = await loadExcalidrawNode();
   // Match Excalidraw's frame export, including ungrouped overlapping elements.
-  const scoped = exportingFrame
-    ? mod.elementsOverlappingBBox({ elements, bounds: exportingFrame, type: 'overlap' })
-      .filter(el => !el.frameId || el.frameId === exportingFrame.id)
+  const overlapping = exportingFrame
+    ? new Set(mod.elementsOverlappingBBox({ elements, bounds: exportingFrame, type: 'overlap' }))
+    : null;
+  const scoped = exportingFrame && overlapping
+    ? elements.filter(el => el.id === exportingFrame.id ||
+      (overlapping.has(el) && (!el.frameId || el.frameId === exportingFrame.id)))
     : elements;
   // Preparation may bump versions/timestamps and generate random label seeds.
   // Preserve source metadata; use the same stable defaults as JSON scene export.
@@ -60,6 +64,7 @@ export async function serializeSceneForPng(
       seed: source?.seed,
       versionNonce: source?.versionNonce,
       version: source?.version ?? 1,
+      created: typeof source?.created === 'number' ? source.created : Number.isNaN(timestamp) ? 1 : timestamp,
       updated: typeof source?.updated === 'number' ? source.updated : Number.isNaN(timestamp) ? 1 : timestamp
     });
   });
@@ -74,22 +79,22 @@ export async function renderSvgWithExcalidraw(
   const mod = await loadExcalidrawNode();
   const win = getDomWindow();
 
-  const svg = await mod.exportToSvg({
-    elements: preparedElements,
-    appState: {
-      exportBackground: options.background,
-      viewBackgroundColor: options.viewBackgroundColor,
-      exportWithDarkMode: options.dark,
-      exportScale: 1,
-      exportEmbedScene: false,
-      // Same frame rendering as the live tab
-      frameRendering: { enabled: true, name: true, outline: true, clip: true }
+  type SvgConfig = NonNullable<Extract<ExportSceneOptions, { type: 'svg' }>['config']>;
+  const svg = await mod.exportScene({
+    type: 'svg',
+    data: {
+      elements: preparedElements as ExportSceneData['elements'],
+      appState: { viewBackgroundColor: options.viewBackgroundColor },
+      files
     },
-    files,
-    exportPadding: options.padding,
-    exportingFrame: options.exportingFrame ?? null,
-    skipInliningFonts: true,
-    renderEmbeddables: false
+    config: {
+      canvasBackgroundColor: options.background ? undefined : false,
+      theme: options.dark ? 'dark' : 'light',
+      padding: options.padding,
+      exportingFrame: (options.exportingFrame ?? null) as SvgConfig['exportingFrame'],
+      skipInliningFonts: true,
+      renderEmbeddables: false
+    }
   });
 
   // Excalidraw sets an explicit xmlns attribute; jsdom's serializer also emits

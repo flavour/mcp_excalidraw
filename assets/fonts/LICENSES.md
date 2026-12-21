@@ -2,9 +2,8 @@
 
 These TTF files back the headless renderer (`screenshot`, `export_to_image`,
 `render`) so PNGs and SVGs produced without a browser use the same typefaces as
-the Excalidraw canvas. They are generated from Excalidraw's WOFF2 files by
-`scripts/build-fonts.mjs` (see that script for the sources) and are all
-licensed under the SIL Open Font License, Version 1.1, reproduced below.
+the Excalidraw canvas. All are licensed under the SIL Open Font License,
+Version 1.1, reproduced below.
 
 | File | Typeface | Copyright / attribution |
 |---|---|---|
@@ -12,11 +11,11 @@ licensed under the SIL Open Font License, Version 1.1, reproduced below.
 | `Virgil-Regular.ttf` | Virgil | Copyright (c) 2021 - Present, Ellinor Rapp, with Reserved Font Name Virgil. |
 | `CascadiaCode-Regular.ttf` | Cascadia Code | Copyright (c) 2019 - Present, Microsoft Corporation, with Reserved Font Name Cascadia Code. |
 | `LiberationSans-Regular.ttf` | Liberation Sans | Copyright (c) 2012 Red Hat, Inc., with Reserved Font Name Liberation. Digitized data copyright (c) 2010 Google Corporation. |
+| `Nunito-Regular.ttf` | Nunito | Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito). |
 
-Excalifont and Virgil are distributed by the Excalidraw project. Cascadia Code
-is distributed by Microsoft. Liberation Sans is distributed by Red Hat. This
-project redistributes them unmodified apart from the WOFF2 -> TTF container
-conversion, which the OFL permits ("changing formats").
+`scripts/build-fonts.mjs` converts the first four fonts from WOFF2 to TTF.
+Nunito is the regular-weight instance of the [upstream variable TTF](https://github.com/google/fonts/blob/604936664fd62c14271209b51f98e7f495dd1a3e/ofl/nunito/Nunito%5Bwght%5D.ttf),
+generated with `fonttools varLib.instancer 'Nunito[wght].ttf' wght=400 --update-name-table -o Nunito-Regular.ttf`.
 
 ---
 

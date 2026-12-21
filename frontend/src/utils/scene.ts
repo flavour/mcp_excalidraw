@@ -1,5 +1,6 @@
 import { convertToExcalidrawElements, restoreElements } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
+import { DEFAULT_FONT_FAMILY, DEFAULT_ROUGHNESS, normalizeFontFamily } from '../../../src/types.js'
 
 export interface ServerElement {
   id: string;
@@ -301,17 +302,48 @@ const preserveCallerGeometry = (
 // replaces the label instead. The converter re-adds the text binding itself.
 const withStableLabelIds = (
   elements: Partial<ExcalidrawElement>[]
-): Partial<ExcalidrawElement>[] =>
-  elements.map((element: any) => {
+): Partial<ExcalidrawElement>[] => {
+  const textById = new Map<string, string | number>()
+  for (const element of elements) {
+    if (element.type === 'text' && element.id && element.fontFamily !== undefined) {
+      textById.set(element.id, element.fontFamily)
+    }
+  }
+  return elements.map((element: any) => {
     if (!element.id || element.type === 'text' || !element.label?.text) return element
     const bindings = Array.isArray(element.boundElements) ? element.boundElements : []
     const boundText = bindings.find((b: any) => b?.type === 'text')
+    const id = element.label.id ?? boundText?.id ?? `${element.id}-label`
     return {
       ...element,
-      label: { ...element.label, id: element.label.id ?? boundText?.id ?? `${element.id}-label` },
+      label: {
+        ...element.label,
+        id,
+        fontFamily: element.label.fontFamily ?? element.fontFamily ?? textById.get(id),
+      },
       boundElements: bindings.filter((b: any) => b?.type !== 'text'),
     }
   })
+}
+
+// Apply defaults before conversion so both the editor and the headless
+// renderer measure labels with the selected font, not a post-conversion swap.
+export const withStyleDefaults = <T extends Partial<ExcalidrawElement>>(element: T): T => {
+  const { fontFamily, label } = element as T & {
+    fontFamily?: string | number;
+    label?: { text: string; fontFamily?: string | number };
+  }
+  const font = normalizeFontFamily(fontFamily) ?? DEFAULT_FONT_FAMILY
+  if (element.type === 'text') return { ...element, fontFamily: font }
+  if (isShapeContainerType(element.type) || element.type === 'arrow' || element.type === 'line') {
+    return {
+      ...element,
+      roughness: element.roughness ?? DEFAULT_ROUGHNESS,
+      ...(label && { label: { ...label, fontFamily: normalizeFontFamily(label.fontFamily) ?? font } }),
+    }
+  }
+  return element
+}
 
 const isFrame = (element: Partial<ExcalidrawElement>): element is Partial<Extract<ExcalidrawElement, { type: 'frame' | 'magicframe' }>> =>
   element.type === 'frame' || element.type === 'magicframe'
@@ -382,7 +414,7 @@ export const prepareServerScene = (
   // skeleton converter instead requires frame.children and recalculates bounds.
   const skeletons = withStableLabelIds(
     validated.filter(el => !isFrame(el) && !isImageElement(el) && !isFreedrawElement(el))
-  )
+  ).map(withStyleDefaults)
   const converted = preserveCallerGeometry(
     restoreBindings(
       convertToExcalidrawElements(skeletons as any, { regenerateIds: false }),

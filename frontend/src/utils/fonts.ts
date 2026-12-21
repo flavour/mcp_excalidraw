@@ -1,4 +1,4 @@
-import { convertToExcalidrawElements, exportToCanvas, FONT_FAMILY } from '@excalidraw/excalidraw'
+import { convertToExcalidrawElements, exportScene, FONT_FAMILY, getNonDeletedElements } from '@excalidraw/excalidraw'
 
 // Printable ASCII: what agents draw with almost always. Other scripts (CJK,
 // emoji) load on demand, and the tab re-measures text when they arrive.
@@ -14,12 +14,13 @@ let preload: Promise<void> | null = null
 
 export const preloadCanvasFonts = (timeoutMs = 4000): Promise<void> => {
   preload ??= Promise.race([
-    exportToCanvas({
-      elements: convertToExcalidrawElements(Object.values(FONT_FAMILY).map((fontFamily, i) => ({
-        type: 'text' as const, x: 0, y: i * 40, text: LATIN, fontFamily
-      }))),
-      appState: {},
-      files: null,
+    exportScene({
+      type: 'canvas',
+      data: {
+        elements: getNonDeletedElements(convertToExcalidrawElements(Object.values(FONT_FAMILY).map((fontFamily, i) => ({
+          type: 'text' as const, x: 0, y: i * 40, text: LATIN, fontFamily
+        }))))
+      }
     }).then(() => undefined),
     // An unreachable CDN must not hold the scene back
     new Promise<void>(resolve => setTimeout(resolve, timeoutMs)),

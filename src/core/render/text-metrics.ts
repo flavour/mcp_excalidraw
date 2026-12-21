@@ -1,5 +1,6 @@
 import fs from 'fs';
-import { fontFilePath, getFontEntryByFamilyName, getFontEntry, DEFAULT_FONT_FAMILY } from './fonts.js';
+import { DEFAULT_FONT_FAMILY } from '../../types.js';
+import { fontFilePath, getFontEntryByFamilyName, getFontEntry } from './fonts.js';
 
 // Text measurement for the headless renderer. jsdom has no canvas, so
 // Excalidraw's measureText (used to size and wrap labels) would otherwise get

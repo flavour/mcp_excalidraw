@@ -1,4 +1,4 @@
-import { ServerElement, normalizeFontFamily } from '../types.js';
+import { DEFAULT_FONT_FAMILY, DEFAULT_ROUGHNESS, ServerElement, normalizeFontFamily } from '../types.js';
 
 // Expand the server's agent-friendly element format into real Excalidraw
 // elements: strip server metadata, add Excalidraw defaults, generate bound
@@ -106,7 +106,7 @@ export function expandElementsForExport(
       fillStyle: rest.fillStyle ?? 'solid',
       strokeWidth: rest.strokeWidth ?? 2,
       strokeStyle: rest.strokeStyle ?? 'solid',
-      roughness: rest.roughness ?? 1,
+      roughness: rest.roughness ?? (el.type === 'freedraw' ? 1 : DEFAULT_ROUGHNESS),
       opacity: rest.opacity ?? 100,
       groupIds: rest.groupIds ?? [],
       frameId: rest.frameId ?? null,
@@ -154,13 +154,13 @@ export function expandElementsForExport(
         base.width = base.width || Math.ceil(longestLine * base.fontSize * 0.6);
         base.height = base.height || Math.ceil(lines.length * base.fontSize * 1.25);
       }
-      base.fontFamily = normalizeFontFamily(rest.fontFamily) ?? 1;
+      base.fontFamily = normalizeFontFamily(rest.fontFamily) ?? DEFAULT_FONT_FAMILY;
       // Excalidraw's own defaults for free text, which the live canvas uses:
       // 'center' would centre the text on its estimated box once reopened.
       base.textAlign = rest.textAlign ?? 'left';
       base.verticalAlign = rest.verticalAlign ?? 'top';
       base.autoResize = rest.autoResize ?? true;
-      base.lineHeight = rest.lineHeight ?? 1.25;
+      base.lineHeight = rest.lineHeight ?? (base.fontFamily === DEFAULT_FONT_FAMILY ? 1.35 : 1.25);
       base.containerId = rest.containerId ?? null;
       cleanedExportElements.push(base);
       continue;
@@ -200,6 +200,7 @@ export function expandElementsForExport(
       base.boundElements.some((b: any) => b?.type === 'text');
     if (labelText && !hasBoundText) {
       const textId = `${base.id}-label`;
+      const fontFamily = normalizeFontFamily(label?.fontFamily ?? rest.fontFamily) ?? DEFAULT_FONT_FAMILY;
       // Add binding reference to parent
       base.boundElements = [
         ...(Array.isArray(base.boundElements) ? base.boundElements : []),
@@ -244,7 +245,7 @@ export function expandElementsForExport(
         fillStyle: 'solid',
         strokeWidth: 1,
         strokeStyle: 'solid',
-        roughness: 1,
+        roughness: DEFAULT_ROUGHNESS,
         opacity: 100,
         groupIds: [],
         frameId: null,
@@ -260,11 +261,11 @@ export function expandElementsForExport(
         text: labelText,
         originalText: labelText,
         fontSize: isArrow ? 14 : (rest.fontSize ?? 16),
-        fontFamily: normalizeFontFamily(rest.fontFamily) ?? 1,
+        fontFamily,
         textAlign: 'center',
         verticalAlign: 'middle',
         autoResize: true,
-        lineHeight: 1.25,
+        lineHeight: fontFamily === DEFAULT_FONT_FAMILY ? 1.35 : 1.25,
         containerId: base.id
       });
     }

@@ -48,7 +48,7 @@
     "zod-to-json-schema": "^3.22.3"
   },
   "devDependencies": {
-    "@excalidraw/excalidraw": "^0.18.1",
+    "@excalidraw/excalidraw": "0.18.2-frangent.9743fa54f",
     "@excalidraw/mermaid-to-excalidraw": "^1.1.3",
     "@playwright/test": "^1.63.0",
     "@types/cors": "^2.8.17",
@@ -61,6 +61,7 @@
     "@vitejs/plugin-react": "^4.6.0",
     "concurrently": "^9.2.0",
     "esbuild": "^0.25.12",
+    "fractional-indexing": "3.2.0",
     "mermaid": "^11.17.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

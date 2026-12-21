@@ -1,27 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react'
 import {
   Excalidraw,
+  MainMenu,
   convertToExcalidrawElements,
   CaptureUpdateAction,
-  exportToBlob,
-  exportToSvg,
+  exportScene,
   elementsOverlappingBBox,
   hashElementsVersion,
   useHandleLibrary
 } from '@excalidraw/excalidraw'
-import type { ExcalidrawElement } from '@excalidraw/excalidraw/element/types'
-import type { ExcalidrawImperativeAPI } from '@excalidraw/excalidraw/types'
+import type { ExcalidrawElement, ExcalidrawFrameLikeElement, NonDeleted } from '@excalidraw/excalidraw/element/types'
+import type { ExcalidrawImperativeAPI, InputDevice } from '@excalidraw/excalidraw/types'
 import type {
   LibraryPersistedData,
   LibraryPersistenceAdapter
 } from '@excalidraw/excalidraw/data/library'
 import { convertMermaidToExcalidraw, DEFAULT_MERMAID_CONFIG } from './utils/mermaidConverter'
-import { cleanElementForExcalidraw, prepareServerScene, assertScenePreserved } from './utils/scene'
+import { cleanElementForExcalidraw, prepareServerScene, assertScenePreserved, withStyleDefaults } from './utils/scene'
+import { DEFAULT_FONT_FAMILY, DEFAULT_ROUGHNESS } from '../../src/types.js'
 import { preloadCanvasFonts } from './utils/fonts'
 import type { ServerElement } from './utils/scene'
 import type { MermaidConfig } from '@excalidraw/mermaid-to-excalidraw'
 
 const LIBRARY_STORAGE_KEY = 'excalidraw-canvas-library'
+const INPUT_DEVICE_STORAGE_KEY = 'excalidraw-canvas-input-device'
 
 /**
  * Persists the user's library in this browser.
@@ -154,6 +156,16 @@ function App(): JSX.Element {
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
 
+  const [initialInputDevice] = useState<InputDevice>(() => {
+    try {
+      if (window.localStorage.getItem(INPUT_DEVICE_STORAGE_KEY) === 'trackpad') return 'trackpad'
+    } catch (error) {
+      console.warn('Failed to read input device from localStorage:', error)
+    }
+    return 'mouse'
+  })
+  const inputDeviceRef = useRef(initialInputDevice)
+
   // Sync state management
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const [lastSyncTime, setLastSyncTime] = useState<Date | null>(null)
@@ -243,7 +255,7 @@ function App(): JSX.Element {
       pendingElementLink = null
       // Put the link back so the address bar still shows it
       window.history.replaceState(window.history.state, '', link)
-      api.scrollToContent(link, { animate: false })
+      api.setViewport({ target: link, animation: false })
     }
   }
 
@@ -511,36 +523,34 @@ function App(): JSX.Element {
                 ? allElements.filter(el => wanted.has(el.id) || (el.type === 'text' && (el as any).containerId && wanted.has((el as any).containerId)))
                 : allElements
               const exportingFrame = opts.frameId
-                ? (allElements.find(el => el.id === opts.frameId && (el.type === 'frame' || el.type === 'magicframe')) as any) ?? null
+                ? allElements.find((el): el is typeof el & NonDeleted<ExcalidrawFrameLikeElement> =>
+                  el.id === opts.frameId && (el.type === 'frame' || el.type === 'magicframe')) ?? null
                 : null
               if (opts.frameId && !exportingFrame) throw new Error(`Unknown frame id: ${opts.frameId}`)
-              let exportElements = embedScene && exportingFrame
-                ? elementsOverlappingBBox({ elements, bounds: exportingFrame, type: 'overlap' })
-                  .filter((el: ExcalidrawElement) => !el.frameId || el.frameId === exportingFrame.id)
-                : elements
+              let exportElements = elements
+              if (embedScene && exportingFrame) {
+                const overlapping = new Set(elementsOverlappingBBox({ elements, bounds: exportingFrame, type: 'overlap' }))
+                exportElements = elements.filter(el => el === exportingFrame ||
+                  (overlapping.has(el) && (!el.frameId || el.frameId === exportingFrame.id)))
+              }
               if (embedScene) {
-                const exportedIds = new Set(exportElements.map((el: ExcalidrawElement) => el.id))
-                exportElements = exportElements.map((el: ExcalidrawElement) =>
+                const exportedIds = new Set(exportElements.map(el => el.id))
+                exportElements = exportElements.map(el =>
                   el.frameId && !exportedIds.has(el.frameId) ? { ...el, frameId: null } : el)
               }
               const appState = excalidrawAPI.getAppState()
-              const exportAppState = {
-                ...appState,
-                exportBackground: data.background !== false,
-                exportEmbedScene: embedScene,
-                ...(opts.dark !== undefined ? { exportWithDarkMode: opts.dark } : {}),
-                exportScale: opts.scale ?? 1
+              const config = {
+                canvasBackgroundColor: data.background === false ? false as const : undefined,
+                theme: (opts.dark ?? appState.exportWithDarkMode) ? 'dark' as const : 'light' as const,
+                scale: opts.scale ?? 1,
+                padding: opts.padding,
+                exportingFrame,
+                embedScene
               }
               const files = excalidrawAPI.getFiles()
 
               if (data.format === 'svg') {
-                const svg = await exportToSvg({
-                  elements,
-                  appState: exportAppState,
-                  files,
-                  exportPadding: opts.padding,
-                  exportingFrame
-                })
+                const svg = await exportScene({ type: 'svg', data: { elements, appState, files }, config })
                 const svgString = new XMLSerializer().serializeToString(svg)
                 await fetch('/api/export/image/result', {
                   method: 'POST',
@@ -552,13 +562,8 @@ function App(): JSX.Element {
                   })
                 })
               } else {
-                const blob = await exportToBlob({
-                  elements: exportElements,
-                  appState: exportAppState,
-                  files,
-                  mimeType: 'image/png',
-                  exportPadding: opts.padding,
-                  exportingFrame
+                const blob = await exportScene({
+                  type: 'png', data: { elements: exportElements, appState, files }, config
                 })
                 const reader = new FileReader()
                 reader.onload = async () => {
@@ -620,14 +625,14 @@ function App(): JSX.Element {
           console.log('Received viewport control request', data)
           if (data.requestId) {
             try {
+              // The new viewport API accepts pixel insets instead of a zoom factor.
+              const { width, height } = excalidrawAPI.getAppState()
+              const margin = (1 - (data.viewportZoomFactor ?? 1)) / 2
+              const offsets = { left: width * margin, right: width * margin, top: height * margin, bottom: height * margin }
               if (data.scrollToContent) {
                 const allElements = excalidrawAPI.getSceneElements()
                 if (allElements.length > 0) {
-                  excalidrawAPI.scrollToContent(allElements, {
-                    fitToViewport: true,
-                    viewportZoomFactor: data.viewportZoomFactor,
-                    animate: true
-                  })
+                  excalidrawAPI.setViewport({ target: allElements, fit: 'contain', offsets })
                 }
               } else if (data.scrollToElementIds !== undefined) {
                 if (!Array.isArray(data.scrollToElementIds) ||
@@ -643,16 +648,12 @@ function App(): JSX.Element {
                 if (missingIds.length > 0) {
                   throw new Error(`Elements not found for IDs: ${missingIds.join(', ')}`)
                 }
-                excalidrawAPI.scrollToContent(targetElements, {
-                  fitToViewport: true,
-                  viewportZoomFactor: data.viewportZoomFactor,
-                  animate: true
-                })
+                excalidrawAPI.setViewport({ target: targetElements, fit: 'contain', offsets })
               } else if (data.scrollToElementId) {
                 const allElements = excalidrawAPI.getSceneElements()
                 const targetElement = allElements.find(el => el.id === data.scrollToElementId)
                 if (targetElement) {
-                  excalidrawAPI.scrollToContent([targetElement], { fitToViewport: false, animate: true })
+                  excalidrawAPI.setViewport({ target: targetElement, fit: 'none' })
                 } else {
                   throw new Error(`Element ${data.scrollToElementId} not found`)
                 }
@@ -714,7 +715,7 @@ function App(): JSX.Element {
                 // Regenerate ids so repeated conversions of the same diagram
                 // (mermaid emits stable ids like "A", "B") can't collide with
                 // elements already on the canvas.
-                const convertedElements = convertToExcalidrawElements([...result.elements] as Parameters<typeof convertToExcalidrawElements>[0], { regenerateIds: true })
+                const convertedElements = convertToExcalidrawElements(result.elements.map(withStyleDefaults) as Parameters<typeof convertToExcalidrawElements>[0], { regenerateIds: true })
                 // Merge with the existing scene — updateScene() replaces the
                 // element list wholesale, and syncToBackend() would otherwise
                 // propagate that wipe to the server.
@@ -979,8 +980,16 @@ function App(): JSX.Element {
             theme={theme}
             UIOptions={UI_OPTIONS}
             viewModeEnabled={sceneLoadStatus !== 'ready'}
-            excalidrawAPI={(api: ExcalidrawAPIRefValue) => setExcalidrawAPI(api)}
+            onExcalidrawAPI={setExcalidrawAPI}
             onChange={(_elements, appState) => {
+              if (!appState.isLoading && appState.inputDevice !== 'auto' && appState.inputDevice !== inputDeviceRef.current) {
+                inputDeviceRef.current = appState.inputDevice
+                try {
+                  window.localStorage.setItem(INPUT_DEVICE_STORAGE_KEY, appState.inputDevice)
+                } catch (error) {
+                  console.warn('Failed to save input device to localStorage:', error)
+                }
+              }
               if (appState?.theme && appState.theme !== theme) {
                 setTheme(appState.theme)
                 try {
@@ -1013,10 +1022,31 @@ function App(): JSX.Element {
             initialData={{
               elements: [],
               appState: {
-                theme
+                theme,
+                inputDevice: initialInputDevice,
+                currentItemRoughness: DEFAULT_ROUGHNESS,
+                currentItemFontFamily: DEFAULT_FONT_FAMILY
               }
             }}
-          />
+          >
+            <MainMenu>
+              <MainMenu.DefaultItems.LoadScene />
+              <MainMenu.DefaultItems.SaveToActiveFile />
+              <MainMenu.DefaultItems.Export />
+              <MainMenu.DefaultItems.SaveAsImage />
+              <MainMenu.DefaultItems.SearchMenu />
+              <MainMenu.DefaultItems.Help />
+              <MainMenu.DefaultItems.ClearCanvas />
+              <MainMenu.DefaultItems.Preferences />
+              <MainMenu.Separator />
+              <MainMenu.Group title="Excalidraw links">
+                <MainMenu.DefaultItems.Socials />
+              </MainMenu.Group>
+              <MainMenu.Separator />
+              <MainMenu.DefaultItems.ToggleTheme allowSystemTheme={false} />
+              <MainMenu.DefaultItems.ChangeCanvasBackground />
+            </MainMenu>
+          </Excalidraw>
         </div>
       </div>
     </div>
