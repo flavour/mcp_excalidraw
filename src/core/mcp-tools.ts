@@ -40,6 +40,11 @@ const IMAGE_RENDER_PROPERTIES = {
   }
 };
 
+const ELEMENT_LINK_PROPERTY = {
+  type: ['string', 'null'],
+  description: 'Link URL. For a same-canvas jump, use the browser-facing canvas URL with ?element=<element-or-group-id> (URL-encode the ID). Set to null to remove.'
+};
+
 // Tool definitions
 export const tools: Tool[] = [
   {
@@ -48,6 +53,7 @@ export const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        link: ELEMENT_LINK_PROPERTY,
         id: { type: 'string', description: 'Custom element ID (optional, auto-generated if omitted). Use with startElementId/endElementId in batch_create_elements.' },
         type: {
           type: 'string',
@@ -80,6 +86,7 @@ export const tools: Tool[] = [
     inputSchema: {
       type: 'object',
       properties: {
+        link: ELEMENT_LINK_PROPERTY,
         id: { type: 'string' },
         type: {
           type: 'string',
@@ -289,6 +296,7 @@ export const tools: Tool[] = [
           items: {
             type: 'object',
             properties: {
+              link: ELEMENT_LINK_PROPERTY,
               id: { type: 'string', description: 'Custom element ID. Arrows can reference this via startElementId/endElementId.' },
               type: {
                 type: 'string',

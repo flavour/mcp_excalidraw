@@ -7,6 +7,7 @@ import {
   exportScene,
   elementsOverlappingBBox,
   hashElementsVersion,
+  isElementLink,
   useHandleLibrary
 } from '@excalidraw/excalidraw'
 import type { ExcalidrawElement, ExcalidrawFrameLikeElement, NonDeleted } from '@excalidraw/excalidraw/element/types'
@@ -981,6 +982,12 @@ function App(): JSX.Element {
             UIOptions={UI_OPTIONS}
             viewModeEnabled={sceneLoadStatus !== 'ready'}
             onExcalidrawAPI={setExcalidrawAPI}
+            onLinkOpen={(element, event) => {
+              const api = excalidrawAPIRef.current
+              if (!api || !element.link || !isElementLink(element.link)) return
+              event.preventDefault()
+              api.setViewport({ target: element.link, fit: 'scale-down', animation: true })
+            }}
             onChange={(_elements, appState) => {
               if (!appState.isLoading && appState.inputDevice !== 'auto' && appState.inputDevice !== inputDeviceRef.current) {
                 inputDeviceRef.current = appState.inputDevice

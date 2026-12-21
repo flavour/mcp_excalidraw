@@ -559,6 +559,21 @@ MCP file paths must stay inside `EXCALIDRAW_EXPORT_DIR` after symlink resolution
 
 Full schemas are discoverable via `tools/list` or in `skills/excalidraw-skill/references/cheatsheet.md`.
 
+### Element links
+
+Set `link` in `create_element`, `batch_create_elements`, or `update_element` to add a clickable badge. For example, call `update_element` with:
+
+```json
+{
+  "id": "overview-card",
+  "link": "http://localhost:3000/?element=detail-frame"
+}
+```
+
+Use the canvas URL as it appears in your browser, not an internal server address. The `element` parameter takes an element ID or group ID. Clicking the badge jumps to that target without reloading; opening the URL directly focuses it after the scene loads. You can also get the URL from the canvas context menu with **Copy link to object**. These links point to objects on the running canvas; they don't contain a copy of the scene. Set `link: null` to remove the badge.
+
+### Viewport
+
 Viewport group focus can tune framing with `viewportZoomFactor`:
 
 ```json

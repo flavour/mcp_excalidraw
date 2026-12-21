@@ -78,6 +78,7 @@ const ElementSchema = z.object({
   fontFamily: z.union([z.string(), z.number()]).optional(),
   groupIds: z.array(z.string()).optional(),
   locked: z.boolean().optional(),
+  link: z.string().nullable().optional(),
   strokeStyle: z.string().optional(),
   roundness: z.object({ type: z.number(), value: z.number().optional() }).nullable().optional(),
   fillStyle: z.string().optional(),

@@ -600,3 +600,55 @@ test('an element link to a missing element still reports it', async ({ page, req
   await expect(syncButton(page)).toBeEnabled();
   await expect(notFoundToast(page)).toBeVisible();
 });
+
+test('MCP element links survive sync and jump to a group without reloading', async ({ page, request, baseURL }) => {
+  // Point the dispatcher at this suite's isolated canvas before importing its config.
+  const { EXPRESS_SERVER_URL, ENABLE_CANVAS_SYNC } = process.env;
+  let dispatch;
+  try {
+    process.env.EXPRESS_SERVER_URL = baseURL;
+    process.env.ENABLE_CANVAS_SYNC = 'true';
+    ({ callExcalidrawTool: dispatch } = await import('../../dist/core/mcp-dispatch.js'));
+  } finally {
+    for (const [key, value] of Object.entries({ EXPRESS_SERVER_URL, ENABLE_CANVAS_SYNC })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+  const call = async (name, args) => {
+    const result = await dispatch(name, args);
+    expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+  };
+
+  const [frame] = frameScene();
+  const groupId = 'detail & notes';
+  await seed(request, [
+    { ...frame, id: 'details', x: 4000, y: 3000, name: 'Details', groupIds: [groupId] },
+    { ...frame, id: 'notes', x: 4450, y: 3000, name: 'Notes', groupIds: [groupId] },
+  ]);
+  const link = new URL('/', baseURL);
+  link.searchParams.set('element', groupId);
+  await call('batch_create_elements', { elements: [
+    { id: 'overview', type: 'rectangle', x: 250, y: 250, width: 100, height: 80, link: link.href },
+  ] });
+  await page.goto('/');
+  expect((await sync(page, request)).find(el => el.id === 'overview').link).toBe(link.href);
+  const details = page.getByText('Details', { exact: true });
+  const notes = page.getByText('Notes', { exact: true });
+  await expect(details).not.toBeInViewport();
+  await expect(notes).not.toBeInViewport();
+
+  // The badge is on the canvas, just above the rectangle's top-right corner.
+  const canvas = await page.locator('canvas.interactive').boundingBox();
+  const badge = { x: canvas.x + 358, y: canvas.y + 240 };
+  await page.mouse.move(badge.x, badge.y);
+  await expect(page.getByText('Go to target element', { exact: true })).toBeVisible();
+  await page.mouse.click(badge.x, badge.y);
+  await expect(details).toBeInViewport();
+  await expect(notes).toBeInViewport();
+  await expect(page).toHaveURL(new URL('/', baseURL).href);
+
+  await call('update_element', { id: 'overview', link: null });
+  await page.reload();
+  expect((await sync(page, request)).find(el => el.id === 'overview').link).toBeNull();
+});
